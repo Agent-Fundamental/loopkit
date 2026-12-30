@@ -124,6 +124,33 @@ def test_ask_claude_timeout_not_retried(monkeypatch):
     assert result.startswith("LOOPKIT_TIMEOUT")
 
 
+def test_headless_calls_limit_tools_and_skip_skills(monkeypatch, tmp_path):
+    monkeypatch.delenv("LOOPKIT_NO_BRAIN", raising=False)
+    monkeypatch.setattr(config, "BRAIN_CWD", str(tmp_path))
+    calls = []
+
+    def capture(cmd, cwd, timeout):
+        calls.append(cmd)
+        return engine.subprocess.CompletedProcess(cmd, 0, stdout="ok")
+
+    monkeypatch.setattr(engine, "_run_subprocess", capture)
+    engine.ask_claude("ticket", "route", model="small")
+    engine.run_agent("diff", "review", workdir=tmp_path, tools=("Read", "Bash(pytest:*)"))
+    engine.run_agent("code", "write", workdir=tmp_path, tools=("Read", "Write", "Edit"))
+    for cmd in calls:
+        assert "--disable-slash-commands" in cmd
+        assert "--strict-mcp-config" in cmd
+        assert cmd[cmd.index("--disallowedTools") + 1] == "mcp__*"
+        assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
+    text, review, edit = calls
+    assert text[text.index("--tools") + 1] == ""
+    assert "--allowedTools" not in text
+    assert text[text.index("--model") + 1] == "small"
+    assert set(review[review.index("--tools") + 1].split(",")) == {"Read", "Bash"}
+    assert review[review.index("--allowedTools") + 1] == "Read,Bash(pytest:*)"
+    assert set(edit[edit.index("--tools") + 1].split(",")) == {"Read", "Write", "Edit"}
+
+
 def test_brain_calls_never_inherit_stdin(monkeypatch):
     monkeypatch.delenv("LOOPKIT_NO_BRAIN", raising=False)   # test đường subprocess thật — phải hermetic với env gate
 

@@ -36,6 +36,18 @@ def _run_subprocess(cmd, cwd, timeout):
     return subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                           timeout=timeout, cwd=str(cwd))
 
+def _claude_cmd(prompt, soul, model, tools=()):
+    names = dict.fromkeys(rule.partition("(")[0] for rule in tools)
+    cmd = ["claude", "-p", f"{soul}\n\n{prompt}", "--disable-slash-commands",
+           "--strict-mcp-config", "--disallowedTools", "mcp__*",
+           "--permission-mode", "dontAsk", "--tools", ",".join(names)]
+    if tools:
+        cmd += ["--allowedTools", ",".join(tools)]
+    if model:
+        cmd += ["--model", model]
+    return cmd
+
+
 def ask_claude(prompt: str, soul: str, model: Optional[str] = None) -> str:
     if os.environ.get("LOOPKIT_NO_BRAIN"):     # gate context: cấm brain — chống loop lồng nhau
         return "LOOPKIT_NO_BRAIN: brain bị cấm trong gate context (test không hermetic?)"
@@ -44,9 +56,7 @@ def ask_claude(prompt: str, soul: str, model: Optional[str] = None) -> str:
     # project_context). Neutral cwd keeps one source of truth and stays brain-agnostic.
     wd = pathlib.Path(config.BRAIN_CWD)
     wd.mkdir(parents=True, exist_ok=True)
-    cmd = ["claude", "-p", f"{soul}\n\n{prompt}"]
-    if model:
-        cmd += ["--model", model]
+    cmd = _claude_cmd(prompt, soul, model)
     try:
         r = _run_subprocess(cmd, wd, config.CLAUDE_TIMEOUT)
     except subprocess.TimeoutExpired:            # timeout = một lượt hỏng, KHÔNG giết run
@@ -62,9 +72,7 @@ def run_agent(prompt: str, soul: str, *, workdir, tools, model: Optional[str] = 
     THAT repo's AGENTS.md/CLAUDE.md (callers should pass project_context='' in that case)."""
     if os.environ.get("LOOPKIT_NO_BRAIN"):     # gate context: cấm brain — chống loop lồng nhau
         return "LOOPKIT_NO_BRAIN: brain bị cấm trong gate context (test không hermetic?)"
-    cmd = ["claude", "-p", f"{soul}\n\n{prompt}", "--allowedTools", ",".join(tools)]
-    if model:
-        cmd += ["--model", model]
+    cmd = _claude_cmd(prompt, soul, model, tools)
     try:
         r = _run_subprocess(cmd, workdir, config.AGENT_TIMEOUT)
     except subprocess.TimeoutExpired:            # timeout = một lượt hỏng, KHÔNG giết run —

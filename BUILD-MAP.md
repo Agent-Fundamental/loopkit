@@ -12,6 +12,7 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 |---|---|---|
 | Orchestrator routing (LLM + deterministic backstop) | ✅ | `engine.route()` — backstop added after a live misroute |
 | Worker/generator step | ✅ | `engine.run_loop` |
+| Headless Claude scope | ✅ | `engine._claude_cmd` sets the tool list per call. Text calls have no built-ins. Workers skip skills and MCP. Run untrusted work only in isolation. |
 | Deterministic gate runs FIRST | ✅ | `Ticket.verifier` seam |
 | Separate skeptical reviewer | ✅ | reviewer role; **uncalibrated** (→ §8.3); verdict scan tolerant-but-fail-closed (live finding: verdict buried under reasoning); reviewer can't ACT with `claude -p` — live evidence for P3 |
 | Feedback → retry | ✅ | observed live (demo2b: gate fail → fix → pass) |
