@@ -86,7 +86,7 @@ available, else posts the create-MR link from the push output.
 | Knob | Default | What |
 |---|---|---|
 | `MAX_TURNS` | 4 | bounded retry per run |
-| `ENABLE_TOOLS` | 0 | generator/reviewer act inside the worktree (headless Claude Code) |
+| `ENABLE_TOOLS` | 0 | The generator may edit in the worktree. The gate runs checks. The reviewer has file reads only. |
 | `TARGET_REPO` | — | repo-mode default target (CLI uses cwd) |
 | `REPOS` / `REPOS_PENDING` | — | Slack multi-repo allowlist: `name=/path;...` |
 | `DELIVER` | 1 | post-approve ship chain on/off |

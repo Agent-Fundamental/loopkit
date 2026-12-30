@@ -12,6 +12,7 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 |---|---|---|
 | Orchestrator routing (LLM + deterministic backstop) | ✅ | `engine.route()` — backstop added after a live misroute |
 | Worker/generator step | ✅ | `engine.run_loop` |
+| Headless Claude scope | ✅ | `engine._claude_cmd` sets the tool list per call. Text calls have no built-ins. Workers skip skills and MCP. Run untrusted work only in isolation. |
 | Deterministic gate runs FIRST | ✅ | `Ticket.verifier` seam |
 | Separate skeptical reviewer | ✅ | reviewer role; **uncalibrated** (→ §8.3); verdict scan tolerant-but-fail-closed (live finding: verdict buried under reasoning); reviewer can't ACT with `claude -p` — live evidence for P3 |
 | Feedback → retry | ✅ | observed live (demo2b: gate fail → fix → pass) |
@@ -54,7 +55,7 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 |---|---|---|
 | Souls ×5 (orchestrator/code/infra/reviewer/analyst) | ✅ | `roles.py` |
 | Tool scopes declared (least-privilege) | ✅ | metadata only |
-| Skills EXECUTION (real tool use mid-run) | ✅ | `engine.run_agent` (headless Claude Code, `--allowedTools`, cwd=workspace); generator writes `solution.py`, reviewer ACTS (pytest-only bash — no `python3 -c` write escape); **off by default** (`LOOPKIT_ENABLE_TOOLS=1` to enable); repo mode reads target repo's AGENTS.md natively |
+| Worker tools | ✅ | `engine.run_agent` scopes built-ins by role. With `LOOPKIT_ENABLE_TOOLS=1`, the generator edits in the worktree. The gate runs the tests. The reviewer can inspect files without a shell. |
 | Empty-artifact observability | ✅ ❗ | gap found live (run `r1783483318192` exhausted 4× "empty artifact" with zero clues): no-file turns now journal `agent_reply_tail`+`ts` and emit "tool session said…"; `gates.derive_tests` prints why validation failed. Observability only — root cause of the silent claude session not identified; pinned by `test_p3.py::test_toolmode_empty_artifact_surfaces_agent_reply` |
 
 ## 6 · Project layer
