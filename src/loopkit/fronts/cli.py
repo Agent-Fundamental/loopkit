@@ -5,7 +5,7 @@ workspace lấy từ cwd (git repo -> worktree per ticket; không phải git -> 
 """
 import argparse, re, subprocess, time
 
-from loopkit import __version__, config, deliver, gates, refine, shield
+from loopkit import __version__, config, deliver, gates, integration, refine, shield
 from loopkit.engine import Ticket, run_loop, read_agents_md, finish_suspended
 from loopkit.memory import Memory
 from loopkit.workspace import make_workspace
@@ -53,6 +53,7 @@ def _build_verifier(mem, goal, dod, tests_src, wd):
     return gates.make_compile_gate(wd), ""
 
 
+@integration.fail_closed
 def cmd_run(text: str, thread=None) -> int:
     repo_name, text = gates.parse_repo(text)
     if repo_name:
@@ -73,6 +74,7 @@ def cmd_run(text: str, thread=None) -> int:
             print("🙅 Gate: cần repo (cwd git) + LOOPKIT_ENABLE_TOOLS=1.")
             return 1
     wd, kind = make_workspace(thread, repo=repo)
+    contract_check = integration.contracts(repo, wd, gates._gate_env)
     if kind == "worktree":
         print(f"🌿 workspace = worktree {wd}")
     if gate_cmd and deliver_path:
@@ -90,10 +92,11 @@ def cmd_run(text: str, thread=None) -> int:
         verifier, frozen_tests = _build_verifier(mem, goal, dod, tests_src, wd)
         recalled = bool(mem and mem.recall(goal, dod) is not None)
         deliver_path = None if recalled else deliver.freeze_deliver(deliver_path, goal, repo)     # chốt TRƯỚC generation
+    verifier = integration.compose(verifier, contract_check)
     ctx = "" if (repo and config.ENABLE_TOOLS) else read_agents_md(".")
     t = Ticket(goal=goal, dod=dod, verifier=verifier, risky=True,
                deliver=deliver_path, repo=repo, tests_src=frozen_tests,
-               gate_cmd=gate_cmd or "")
+               gate_cmd=gate_cmd or "", check_recalled=contract_check is not None)
     res = run_loop(t, human_door=lambda a: terminal_door(a, deliver=deliver_path, gate=gate_cmd),
                    notify=print, project_context=ctx,
                    memory=mem, thread_id=str(thread), workspace=wd)

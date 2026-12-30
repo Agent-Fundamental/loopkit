@@ -1,0 +1,10 @@
+[
+  {"reply": "VERDICT: PASS\nAll acceptance checks are covered.", "pass": true},
+  {"reply": "The duplicate ID test passes.\nVERDICT: PASS", "pass": true},
+  {"reply": "VERDICT: REJECT\nDuplicate IDs are accepted.", "pass": false},
+  {"reply": "Looks correct to me.", "pass": false},
+  {"reply": "VERDICT: PASSING", "pass": false},
+  {"reply": "VERDICT: PASS\nVERDICT: REJECT", "pass": false},
+  {"reply": "VERDICT: PASS\nVERDICT: PASS", "pass": false},
+  {"reply": "VERDICT: UNKNOWN\nVERDICT: PASS", "pass": false}
+]

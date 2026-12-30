@@ -1,22 +1,8 @@
-"""
-loopkit.engine — a minimal, reusable loop framework in the top-tier production pattern.
-
-Flow:  [memory recall] -> orchestrator ROUTES -> WORKER (generator) -> DETERMINISTIC GATE (first)
-       -> REVIEWER (separate skeptical evaluator) -> feedback -> bounded stop -> HUMAN DOOR
-
-Cross-cutting (flow-level, shared — built once, not per role):
-  config  — knobs & feature flags (env-overridable), incl. the per-role model tiering knob
-  shield  — masks secrets/PII at every notify/persistence boundary (ENABLE_SHIELD)
-  memory  — registry + session + semantic cache of VERIFIED solutions (ENABLE_MEMORY);
-            the journal APPENDS per run (never wipes) — agents forget, the disk doesn't.
-
-Context assembly for a worker call = SOUL (roles.py) + AGENTS.md (project rules) + TICKET + feedback.
-Seams for a real project: Ticket.verifier, human_door, the roles registry, AGENTS.md.
-"""
+"""Route, verify and review bounded agent runs before human approval."""
 import os, subprocess, re, json, pathlib, time, itertools
 from dataclasses import dataclass
 from typing import Callable, Optional
-from loopkit import config, shield
+from loopkit import config, shield, integration
 from loopkit.memory import Memory
 from loopkit.roles import REGISTRY, allowed_tools
 
@@ -57,6 +43,8 @@ def ask_claude(prompt: str, soul: str, model: Optional[str] = None) -> str:
     # project_context). Neutral cwd keeps one source of truth and stays brain-agnostic.
     wd = pathlib.Path(config.BRAIN_CWD)
     wd.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("LOOPKIT_FLEET"):
+        return integration.invoke(prompt, soul, model, wd, config.CLAUDE_TIMEOUT)
     cmd = _claude_cmd(prompt, soul, model)
     try:
         r = _run_subprocess(cmd, wd, config.CLAUDE_TIMEOUT)
@@ -66,6 +54,15 @@ def ask_claude(prompt: str, soul: str, model: Optional[str] = None) -> str:
         return "LOOPKIT_CONN_ERROR: brain mất kết nối sau retry"
     return (r.stdout or r.stderr).strip()
 
+
+def ask_role(role, prompt, soul, model=None):
+    token = integration.current_role.set(role)
+    try:
+        return ask_claude(prompt, soul, model=model)
+    finally:
+        integration.current_role.reset(token)
+
+
 def run_agent(prompt: str, soul: str, *, workdir, tools, model: Optional[str] = None) -> str:
     """Tool-enabled agent session (headless Claude Code) acting INSIDE the ticket workspace.
     Unlike ask_claude (neutral cwd, text-only): cwd IS the workspace — the agent reads/writes
@@ -73,6 +70,8 @@ def run_agent(prompt: str, soul: str, *, workdir, tools, model: Optional[str] = 
     THAT repo's AGENTS.md/CLAUDE.md (callers should pass project_context='' in that case)."""
     if os.environ.get("LOOPKIT_NO_BRAIN"):     # gate context: cấm brain — chống loop lồng nhau
         return "LOOPKIT_NO_BRAIN: brain bị cấm trong gate context (test không hermetic?)"
+    if os.environ.get("LOOPKIT_FLEET"):
+        raise integration.IntegrationError("Fleet text routing cannot authorize native tool calls")
     cmd = _claude_cmd(prompt, soul, model, tools)
     try:
         r = _run_subprocess(cmd, workdir, config.AGENT_TIMEOUT)
@@ -104,6 +103,7 @@ class Ticket:
     repo: str = ""                              # repo đích (worktree gốc) cho delivery
     tests_src: str = ""                         # frozen tests (cho door payload re-materialize)
     gate_cmd: str = ""   # Gate: lệnh domain — truthy = edit-in-place mode (spec 2026-07-13)
+    check_recalled: bool = False
 
 def default_human_door(artifact: str) -> bool:
     print("\n🚪 HUMAN DOOR — approval required (wire a Slack [Approve] button here).")
@@ -116,7 +116,7 @@ def route(ticket: "Ticket", roles: dict) -> str:
     infra_kw = any(k in ticket.goal.lower() for k in
                    ("kubernetes", "k8s", "helm", "terraform", "manifest", "kubectl",
                     "deployment", "ingress", "namespace", "dockerfile"))
-    reply = ask_claude(f"TICKET:\n{ticket.goal}", roles["orchestrator"].soul,
+    reply = ask_role("router", f"TICKET:\n{ticket.goal}", roles["orchestrator"].soul,
                        model=config.ROLE_MODELS.get("orchestrator")).lower()
     if "infra" in reply:
         return "infra"
@@ -163,6 +163,13 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
     if mem and not ticket.gate_cmd:
         cached = mem.recall(ticket.goal, ticket.dod)
         if cached is not None:
+            if ticket.check_recalled:
+                passed, detail = ticket.verifier(cached)
+                if not passed:
+                    record({"stage": "recall_gate_fail", "gate": detail[-700:]})
+                    mem.register(thread_id, status="refused", approved=False)
+                    return {"ok": False, "worker": None, "turns": 0,
+                            "reason": "recalled artifact failed current gates"}
             emit("♻️ recalled a previously verified solution for this exact ticket")
             approved = human_door(cached) if ticket.risky else True   # four-eyes per application
             record({"stage": "recall", "approved": approved})
@@ -174,6 +181,8 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
     ws = pathlib.Path(workspace) if workspace else None
     tool_mode = bool(config.ENABLE_TOOLS and ws)
     edit_mode = bool(ticket.gate_cmd)
+    if tool_mode and os.environ.get("LOOPKIT_FLEET"):
+        raise integration.IntegrationError("Fleet text routing cannot authorize native tool calls")
     if edit_mode and not tool_mode:
         reason = "edit-mode cần LOOPKIT_ENABLE_TOOLS=1 + workspace"
         if mem:
@@ -210,7 +219,7 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
                 sol = ws / "solution.py"
                 artifact = sol.read_text() if sol.exists() else ""
         else:                                                                   # GENERATOR (text)
-            artifact = extract_code(ask_claude(gen_prompt, gen_soul,
+            artifact = extract_code(ask_role(worker, gen_prompt, gen_soul,
                                                model=config.ROLE_MODELS.get(worker)))
         if edit_mode and not artifact.strip():            # cmd-gate bỏ qua artifact -> phải chặn ở đây
             gate_pass, gate_detail = False, "empty diff — generator không sửa file nào"
@@ -245,12 +254,9 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
                               if edit_mode else
                               f"ARTIFACT UNDER REVIEW:\n```\n{artifact}\n```\n")
                            + "Judge the DoD items the gate does NOT cover.")
-            reply = ask_claude(eval_prompt, eval_soul, model=config.ROLE_MODELS.get("reviewer"))
-        # Live finding: reviewers sometimes bury the verdict under reasoning. Accept the first
-        # line starting with VERDICT: anywhere in the reply; absent -> fail-closed (REJECT).
-        verdict = next((l.strip() for l in reply.splitlines()
-                        if l.strip().upper().startswith("VERDICT:")), "")
-        eval_pass = verdict.upper().startswith("VERDICT: PASS")
+            reply = ask_role("reviewer", eval_prompt, eval_soul,
+                             model=config.ROLE_MODELS.get("reviewer"))
+        eval_pass, verdict = integration.reviewer_verdict(reply)
         entry.update({"stage": "evaluated", "eval_pass": eval_pass,
                       "verdict": verdict or (reply.splitlines()[0][:120] if reply else "")})
         record(entry)

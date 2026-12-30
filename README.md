@@ -21,6 +21,24 @@ When another agent hands off a ticket, let LoopKit run the gate, review and retr
 Keep the approval decision with a person. Run tool-enabled tickets only in a trusted,
 isolated checkout with scoped credentials.
 
+Fleet can select providers for text-mode runs through `LOOPKIT_FLEET`, an absolute
+path to its Python entry script. Router, test derivation, code, infra and reviewer
+calls use Fleet's `invoke` JSON protocol and accounting. Provider errors stop the
+run before approval. Native tool calls require removing this setting and using
+the scoped Claude workflow explicitly.
+
+For `loopkit run` in a repository with `contracts/rules.yml` and
+`ci/check_contracts.py`, the Bible evaluator joins the ticket gate. Set
+`LOOPKIT_TRUST_CONTRACTS=1` only after inspecting that repository's executable
+checks. Commit contract inputs first. LoopKit freezes their contents, rejects
+changed evaluators and rule inputs, and reruns the gate for cached artifacts.
+This opt-in runs trusted repository code with the invoking account's permissions.
+
+Run `python -m pytest tests/test_integration.py -q` for deterministic checks of
+provider routing, gate integrity, cached-artifact verification and the reviewer
+verdict fixture. The fixture measures protocol behavior. Model-quality scores
+require a separate labelled set and actual model runs.
+
 ```bash
 pip install "git+https://github.com/Agent-Fundamental/loopkit"                      # core, zero deps
 pip install "loopkit[slack] @ git+https://github.com/Agent-Fundamental/loopkit"     # + Slack front
