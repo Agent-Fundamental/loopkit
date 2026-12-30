@@ -1,19 +1,7 @@
-"""
-loopkit.gates — build a REAL deterministic gate from a ticket (flow-level, build once).
-
-Trust order:
-  1. Explicit `Tests:` block in the ticket (human-authored) — highest trust.
-  2. Tests DERIVED from the EARS DoD by a fresh LLM call BEFORE any generation turn,
-     then FROZEN for the whole loop — the generator can never influence its own gate.
-  3. Caller falls back to a compile-only gate (and should say so loudly).
-
-The gate writes each artifact to `solution.py` and runs pytest against the frozen
-`test_ticket.py` in an isolated per-ticket workdir. If the generator names things
-differently, the gate fails with an ImportError and the feedback loop corrects it.
-"""
+"""Freeze ticket acceptance tests before generating an artifact."""
 import ast, os, pathlib, re, subprocess
 from loopkit import config
-from loopkit.engine import ask_claude, extract_code
+from loopkit.engine import ask_claude, ask_role, extract_code
 
 
 def _looks_like_tests(src: str) -> bool:
@@ -163,6 +151,8 @@ def make_cmd_gate(cmd: str, workdir: str):
 
 def derive_tests(goal: str, dod: str, ask=ask_claude):
     """EARS DoD -> frozen pytest source, or None if the reply isn't usable as tests."""
+    if ask is ask_claude and os.environ.get("LOOPKIT_FLEET"):
+        ask = lambda prompt, soul, model=None: ask_role("derive", prompt, soul, model=model)
     reply = ask(f"GOAL:\n{goal}\n\nEARS DEFINITION OF DONE:\n{dod}", _TESTWRITER_SOUL,
                 model=config.ROLE_MODELS.get("reviewer"))
     src = extract_code(reply)

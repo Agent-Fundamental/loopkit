@@ -14,6 +14,9 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 | Worker/generator step | ✅ | `engine.run_loop` |
 | Headless Claude scope | ✅ | `engine._claude_cmd` sets the tool list per call. Text calls have no built-ins. Workers skip skills and MCP. Run untrusted work only in isolation. |
 | Deterministic gate runs FIRST | ✅ | `Ticket.verifier` seam |
+| Bible contracts on CLI run | ✅ | Frozen inputs, isolated evaluator imports and cache revalidation. Native delivery checks contracts after final placement, before commit/push. |
+| Fleet text providers | ✅ | Optional JSON bridge delegates role routing and budgets to Fleet. Tool mode stays native and explicit. |
+| GitHub CI | 🟡 | Python test matrix and wheel metadata check defined. Local tests pass; hosted execution awaits a push. |
 | Separate skeptical reviewer | ✅ | reviewer role; **uncalibrated** (→ §8.3); verdict scan tolerant-but-fail-closed (live finding: verdict buried under reasoning); reviewer can't ACT with `claude -p` — live evidence for P3 |
 | Feedback → retry | ✅ | observed live (demo2b: gate fail → fix → pass) |
 | Bounded stop: `max_turns` | ✅ | `run_loop(max_turns=)` |
@@ -30,7 +33,7 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 | Starter gates (pytest / py_compile / structural) | ✅ | examples + `slack_app.py` |
 | REAL gate: EARS → pytest | ✅ | `gates.py`: explicit `Tests:` (AST-validated) > derived-from-DoD (fresh call BEFORE generation, frozen) > compile-only fallback (warned). |
 | Domain gate: helm/kubeconform variants (edit-in-place) | 🟡 | spec 2026-07-13: `Gate: <lệnh shell>` (`gates.parse_gate_cmd`/`make_cmd_gate`) → edit-mode (`engine.py` `Ticket.gate_cmd`): generator sửa thẳng worktree, gate = lệnh domain (helm template+lint / terraform validate / pytest / grep có chủ đích), artifact = git diff (`engine._worktree_diff`), delivery = `deliver.ship_diff` (commit toàn bộ thay đổi, không move file). `REPOS_PENDING` (repo pending/hạ tầng chưa có gate riêng) → `deliver.infer_gate` tự đề xuất Gate: trước khi fail-closed. Traces back tới ticket savepoint-upgradeMode 2026-07-09 (helm upgrade mất data, phải fix tay). **✅ live E2E 2026-07-13: ticket edit-mode thật từ Telegram (front-enrichment, đúng ca issue #1) → gate=repo's own pytest → door diff → approve từ phone → gh PR #3 TỰ ĐỘNG. Nhánh MR-thật chạy live lần đầu** |
-| §8.3 calibration (gold set TPR/TNR), trajectory, pass^k | ⬜ | needs real-run data (scaffold possible) |
+| §8.3 calibration (gold set TPR/TNR), trajectory, pass^k | 🟡 | Deterministic verdict fixture checks the protocol. Model-quality calibration still needs real-run data. |
 | §8.4 continuous eval / golden set | ⬜ | needs real failures |
 
 ## 3 · Memory (flow-level, shared) — closes the "stateless agents" weakness (design §7.3)

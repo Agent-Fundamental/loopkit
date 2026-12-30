@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "loopkit"
-version = "1.0.0"
-description = "Loop framework: gated, reviewed, human-approved agent runs — CLI and Slack fronts"
+version = "1.5.0"
+description = "Gated, reviewed, human-approved agent runs with CLI, Slack and Fleet fronts"
 requires-python = ">=3.10"
 dependencies = []
 
