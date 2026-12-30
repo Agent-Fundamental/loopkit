@@ -37,6 +37,7 @@ def _run_subprocess(cmd, cwd, timeout):
                           timeout=timeout, cwd=str(cwd))
 
 def _claude_cmd(prompt, soul, model, tools=()):
+    tools = tuple(tools)
     names = dict.fromkeys(rule.partition("(")[0] for rule in tools)
     cmd = ["claude", "-p", f"{soul}\n\n{prompt}", "--disable-slash-commands",
            "--strict-mcp-config", "--disallowedTools", "mcp__*",
@@ -232,8 +233,8 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
             eval_prompt = (f"{ctx}GOAL:\n{ticket.goal}\n\nDEFINITION OF DONE:\n{ticket.dod}\n\n"
                            f"Deterministic gate PASSED: {entry['gate']}\n\n"
                            "The artifact is `./solution.py` (ticket tests, if any, are "
-                           "`./test_ticket.py`). ACT: run the tests yourself and inspect the "
-                           "code, then judge the DoD items the gate does NOT cover.")
+                           "`./test_ticket.py`). Inspect the code and tests, then judge "
+                           "the DoD items the gate did not cover. You have read access only.")
             reply = run_agent(eval_prompt, eval_soul, workdir=ws,
                               tools=allowed_tools(roles["reviewer"]),
                               model=config.ROLE_MODELS.get("reviewer"))

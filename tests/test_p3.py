@@ -81,9 +81,8 @@ def test_allowed_tools_least_privilege():
     code = roles.allowed_tools(roles.REGISTRY["code"])
     orch = roles.allowed_tools(roles.REGISTRY["orchestrator"])
     assert "Write" in code and "Edit" in code
-    assert "Write" not in rev and "Edit" not in rev            # reviewer can NEVER write...
-    assert "Bash(python3:*)" not in rev                        # ...not even via `python3 -c`
-    assert "Bash(pytest:*)" in rev                             # ...but can ACT (run tests)
+    assert set(rev) == {"Read", "Glob", "Grep"}
+    assert "Bash(pytest:*)" in code
     assert orch == ()                                          # orchestrator: no tools
 
 

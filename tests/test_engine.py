@@ -135,8 +135,8 @@ def test_headless_calls_limit_tools_and_skip_skills(monkeypatch, tmp_path):
 
     monkeypatch.setattr(engine, "_run_subprocess", capture)
     engine.ask_claude("ticket", "route", model="small")
-    engine.run_agent("diff", "review", workdir=tmp_path, tools=("Read", "Bash(pytest:*)"))
-    engine.run_agent("code", "write", workdir=tmp_path, tools=("Read", "Write", "Edit"))
+    engine.run_agent("diff", "review", workdir=tmp_path, tools=roles.allowed_tools(roles.REVIEWER))
+    engine.run_agent("code", "write", workdir=tmp_path, tools=iter(("Write", "Edit", "Bash(pytest:*)")))
     for cmd in calls:
         assert "--disable-slash-commands" in cmd
         assert "--strict-mcp-config" in cmd
@@ -146,9 +146,9 @@ def test_headless_calls_limit_tools_and_skip_skills(monkeypatch, tmp_path):
     assert text[text.index("--tools") + 1] == ""
     assert "--allowedTools" not in text
     assert text[text.index("--model") + 1] == "small"
-    assert set(review[review.index("--tools") + 1].split(",")) == {"Read", "Bash"}
-    assert review[review.index("--allowedTools") + 1] == "Read,Bash(pytest:*)"
-    assert set(edit[edit.index("--tools") + 1].split(",")) == {"Read", "Write", "Edit"}
+    assert set(review[review.index("--tools") + 1].split(",")) == {"Read", "Glob", "Grep"}
+    assert edit[edit.index("--allowedTools") + 1] == "Write,Edit,Bash(pytest:*)"
+    assert set(edit[edit.index("--tools") + 1].split(",")) == {"Write", "Edit", "Bash"}
 
 
 def test_brain_calls_never_inherit_stdin(monkeypatch):

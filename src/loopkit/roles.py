@@ -37,8 +37,8 @@ REVIEWER = Role(
     "You are the Reviewer. Assume the work is BROKEN until proven otherwise. Judge ONLY against the "
     "Definition of Done. First line EXACTLY 'VERDICT: PASS' or 'VERDICT: REJECT', then 1-4 bullet reasons. "
     "If any DoD item is unclear, REJECT.",
-    tools=("read", "run_pytest"),   # pytest-only bash: Bash(python3:*) would let a reviewer
-)                                   # write files via `python3 -c` = maker/checker collusion
+    tools=("read",),
+)
 
 ANALYST = Role(
     "analyst",
@@ -62,14 +62,10 @@ ANALYST = Role(
 REGISTRY = {r.name: r for r in (ORCHESTRATOR, CODE, INFRA, REVIEWER, ANALYST)}
 WORKERS = ("code", "infra")
 
-# --- declarative tool scope -> real Claude Code --allowedTools values (P3 tool mode) ---
-# Least-privilege is enforced here: the reviewer maps to read+run ONLY (no Write/Edit — a
-# reviewer that can edit can "fix then pass" = maker/checker collusion).
 TOOLMAP = {
     "read": ("Read", "Glob", "Grep"),
     "write": ("Write", "Edit"),
     "run_tests": ("Bash(python3:*)", "Bash(pytest:*)"),   # workers (can write anyway)
-    "run_pytest": ("Bash(pytest:*)",),                    # reviewer: run tests, no python -c escape
     "helm": ("Bash(helm:*)",),
     "kubectl": ("Bash(kubectl:*)",),
 }
