@@ -104,6 +104,7 @@ class Ticket:
     tests_src: str = ""                         # frozen tests (cho door payload re-materialize)
     gate_cmd: str = ""   # Gate: lệnh domain — truthy = edit-in-place mode (spec 2026-07-13)
     check_recalled: bool = False
+    final_gate: Optional[Callable] = None
 
 def default_human_door(artifact: str) -> bool:
     print("\n🚪 HUMAN DOOR — approval required (wire a Slack [Approve] button here).")
@@ -137,6 +138,7 @@ def _worktree_diff(ws) -> str:
     except (subprocess.SubprocessError, OSError):    # fail-closed: no diff beats a crashed run
         return ""
 
+@integration.record_failures
 def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int] = None,
              human_door: Callable[[str], bool] = default_human_door,
              notify: Callable[[str], None] = print, project_context: str = "",
@@ -163,7 +165,7 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
     if mem and not ticket.gate_cmd:
         cached = mem.recall(ticket.goal, ticket.dod)
         if cached is not None:
-            if ticket.check_recalled:
+            if ticket.check_recalled or ticket.tests_src:
                 passed, detail = ticket.verifier(cached)
                 if not passed:
                     record({"stage": "recall_gate_fail", "gate": detail[-700:]})
@@ -274,12 +276,14 @@ def run_loop(ticket: Ticket, *, roles: dict = REGISTRY, max_turns: Optional[int]
                     and ws and config.DELIVER):
                 from loopkit import deliver as _deliver
                 _deliver.ship_diff(str(ws), ticket.repo, ticket.gate_cmd,
-                                   ticket.goal, ticket.dod, emit=emit, record=record)
+                                   ticket.goal, ticket.dod, emit=emit, record=record,
+                                   **({"final_gate": ticket.final_gate} if ticket.final_gate else {}))
             elif (approved and ticket.risky and ticket.deliver and ticket.repo
                     and ws and config.DELIVER):
                 from loopkit import deliver as _deliver       # lazy: deliver imports engine
                 _deliver.ship(str(ws), ticket.repo, ticket.deliver,
-                              ticket.goal, ticket.dod, emit=emit, record=record)
+                              ticket.goal, ticket.dod, emit=emit, record=record,
+                              **({"final_gate": ticket.final_gate} if ticket.final_gate else {}))
             return {"ok": True, "cached": False, "worker": worker, "turns": turn,
                     "approved": approved, "artifact": artifact}
         history.append((turn, f"Reviewer REJECTED:\n{reply}"))                  # FEEDBACK -> loop

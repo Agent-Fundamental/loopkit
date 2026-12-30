@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 
 class IntegrationError(RuntimeError):
@@ -17,7 +18,7 @@ current_role = ContextVar("loopkit_role", default=None)
 
 def invoke(prompt, soul, model, cwd, timeout):
     executable = Path(os.environ["LOOPKIT_FLEET"])
-    role = current_role.get()
+    role = current_role.get() or "derive"
     if not executable.is_absolute() or role not in {"router", "derive", "code", "infra", "reviewer"}:
         raise IntegrationError("Fleet requires an absolute script path and a supported text role")
     try:
@@ -51,11 +52,36 @@ def fail_closed(call):
     return wrapped
 
 
+def record_failures(call):
+    @functools.wraps(call)
+    def wrapped(*args, **kwargs):
+        try:
+            return call(*args, **kwargs)
+        except IntegrationError as error:
+            from loopkit import config, shield
+            from loopkit.memory import Memory
+            memory = kwargs.get("memory")
+            if memory is None and config.ENABLE_MEMORY:
+                memory = Memory(config.MEMORY_DIR)
+            thread = kwargs.get("thread_id", "local")
+            detail = shield.mask(str(error)) if config.ENABLE_SHIELD else str(error)
+            event = {"stage": "provider_error", "thread_id": thread,
+                     "reason": detail, "ts": time.time()}
+            if memory:
+                memory.register(thread, status="interrupted", approved=False, reason=detail)
+                memory.append_event(thread, event)
+            journal = Path(kwargs.get("journal_dir") or config.JOURNAL_DIR) / "run_journal.jsonl"
+            with journal.open("a") as stream:
+                stream.write(json.dumps(event) + "\n")
+            raise
+    return wrapped
+
+
 def reviewer_verdict(reply):
     verdicts = []
     for line in reply.splitlines():
         if line.strip().upper().startswith("VERDICT:"):
-            match = re.fullmatch(r"VERDICT:\s*(PASS|REJECT)(?:\s+.*)?", line.strip(), re.I)
+            match = re.fullmatch(r"VERDICT:\s*(PASS|REJECT)", line.strip(), re.I)
             verdicts.append(match.group(1).upper() if match else "INVALID")
     passed = verdicts == ["PASS"]
     return passed, "VERDICT: PASS" if passed else "VERDICT: REJECT"
@@ -72,7 +98,7 @@ def _snapshot(root):
                 continue
             if path.is_symlink():
                 raise IntegrationError("Contract inputs must not contain symlinks")
-            if path.is_file() and (directory == "contracts" or path.suffix == ".py"):
+            if path.is_file():
                 files[path.relative_to(root).as_posix()] = path.read_bytes()
     return files
 
@@ -81,8 +107,13 @@ def contracts(repo, workspace, gate_env):
     if not repo:
         return None
     root, workdir = Path(repo), Path(workspace)
-    paths = (root / "contracts/rules.yml", root / "ci/check_contracts.py")
-    if not any(path.exists() or path.is_symlink() for path in paths):
+    names = ("contracts/rules.yml", "ci/check_contracts.py")
+    paths = [directory / name for directory in (root, workdir) for name in names]
+    committed = subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "--name-only", "HEAD", "--", *names],
+        capture_output=True, text=True, timeout=30,
+    )
+    if not (committed.stdout.strip() or any(path.exists() or path.is_symlink() for path in paths)):
         return None
     if not all(path.is_file() and not path.is_symlink() for path in paths):
         raise IntegrationError("Bible contracts require rules.yml and ci/check_contracts.py together")
@@ -97,7 +128,7 @@ def contracts(repo, workspace, gate_env):
             if _snapshot(workdir) != frozen:
                 return False, "contract evaluator or rule inputs changed during the run"
             result = subprocess.run(
-                [sys.executable, "-B", "ci/check_contracts.py"], cwd=str(workdir),
+                [sys.executable, "-I", "-B", "ci/check_contracts.py"], cwd=str(workdir),
                 env=gate_env(), capture_output=True, text=True, timeout=120,
             )
             if _snapshot(workdir) != frozen:

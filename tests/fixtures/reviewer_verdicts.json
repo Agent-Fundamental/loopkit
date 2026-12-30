@@ -4,6 +4,8 @@
   {"reply": "VERDICT: REJECT\nDuplicate IDs are accepted.", "pass": false},
   {"reply": "Looks correct to me.", "pass": false},
   {"reply": "VERDICT: PASSING", "pass": false},
+  {"reply": "VERDICT: PASS only if the failing test is fixed", "pass": false},
+  {"reply": "VERDICT: PASS because it looks plausible", "pass": false},
   {"reply": "VERDICT: PASS\nVERDICT: REJECT", "pass": false},
   {"reply": "VERDICT: PASS\nVERDICT: PASS", "pass": false},
   {"reply": "VERDICT: UNKNOWN\nVERDICT: PASS", "pass": false}

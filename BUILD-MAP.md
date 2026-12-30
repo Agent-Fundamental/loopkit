@@ -14,7 +14,7 @@ Legend: ✅ built & verified · 🟡 partial · ⬜ planned (deliberate defer) �
 | Worker/generator step | ✅ | `engine.run_loop` |
 | Headless Claude scope | ✅ | `engine._claude_cmd` sets the tool list per call. Text calls have no built-ins. Workers skip skills and MCP. Run untrusted work only in isolation. |
 | Deterministic gate runs FIRST | ✅ | `Ticket.verifier` seam |
-| Bible contracts on CLI run | ✅ | Trusted evaluator is frozen before generation and composed with the ticket gate, including recalled artifacts. |
+| Bible contracts on CLI run | ✅ | Frozen inputs, isolated evaluator imports and cache revalidation. Native delivery checks contracts after final placement, before commit/push. |
 | Fleet text providers | ✅ | Optional JSON bridge delegates role routing and budgets to Fleet. Tool mode stays native and explicit. |
 | GitHub CI | 🟡 | Python test matrix and wheel metadata check defined. Local tests pass; hosted execution awaits a push. |
 | Separate skeptical reviewer | ✅ | reviewer role; **uncalibrated** (→ §8.3); verdict scan tolerant-but-fail-closed (live finding: verdict buried under reasoning); reviewer can't ACT with `claude -p` — live evidence for P3 |

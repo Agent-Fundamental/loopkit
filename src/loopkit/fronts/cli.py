@@ -40,11 +40,11 @@ def _cwd_repo() -> str:
 
 def _build_verifier(mem, goal, dod, tests_src, wd):
     """-> (verifier, frozen_tests_src) — tests để door payload re-materialize được."""
-    if mem and mem.recall(goal, dod) is not None:
-        return gates.make_compile_gate(wd), ""       # unused: run_loop recall trước gate
     if tests_src:
         print("🧪 gate = pytest (tests từ ticket)")
         return gates.make_pytest_gate(tests_src, wd), tests_src
+    if mem and mem.recall(goal, dod) is not None:
+        return gates.make_compile_gate(wd), ""
     derived = gates.derive_tests(goal, dod)          # fresh call TRƯỚC generation; frozen
     if derived:
         print(f"🧪 gate = pytest (derived, frozen):\n{_mask(derived[:1200])}")
@@ -96,7 +96,8 @@ def cmd_run(text: str, thread=None) -> int:
     ctx = "" if (repo and config.ENABLE_TOOLS) else read_agents_md(".")
     t = Ticket(goal=goal, dod=dod, verifier=verifier, risky=True,
                deliver=deliver_path, repo=repo, tests_src=frozen_tests,
-               gate_cmd=gate_cmd or "", check_recalled=contract_check is not None)
+               gate_cmd=gate_cmd or "", check_recalled=contract_check is not None,
+               final_gate=contract_check)
     res = run_loop(t, human_door=lambda a: terminal_door(a, deliver=deliver_path, gate=gate_cmd),
                    notify=print, project_context=ctx,
                    memory=mem, thread_id=str(thread), workspace=wd)
@@ -331,6 +332,7 @@ def cmd_status() -> int:
     return 0
 
 
+@integration.fail_closed
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="loopkit",
                                  description="loop framework — gated, reviewed agent runs")

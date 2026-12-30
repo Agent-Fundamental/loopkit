@@ -189,7 +189,7 @@ def _git_deliver(workspace, branch, add_args, title, body, emit, record) -> dict
 
 
 def ship(workspace: str, repo: str, deliver_path: str, goal: str, dod: str,
-         emit=print, record=lambda e: None) -> dict:
+         emit=print, record=lambda e: None, final_gate=None) -> dict:
     """Chuỗi giao hàng sau approve. Mỗi bước fail -> emit + journal + DỪNG, không rollback."""
     if not validate_path(deliver_path, repo):
         emit(f"🚫 deliver abort — Deliver path không hợp lệ: {deliver_path}")
@@ -201,6 +201,12 @@ def ship(workspace: str, repo: str, deliver_path: str, goal: str, dod: str,
         if not ok:
             emit(f"🚫 deliver abort — re-gate FAIL sau move: {detail}")
             return {"ok": False, "branch": None, "mr_url": None, "error": "regate"}
+        if final_gate:
+            ok, detail = final_gate()
+            record({"stage": "deliver_contracts", "ok": ok, "detail": detail[:200]})
+            if not ok:
+                emit("Delivery stopped because destination contracts failed")
+                return {"ok": False, "branch": None, "mr_url": None, "error": "contracts"}
         module = pathlib.Path(deliver_path).stem
         branch = f"feat/{module.replace('_', '-')}"
         guard = shield.mask if config.ENABLE_SHIELD else (lambda s: s)
@@ -239,7 +245,8 @@ def infer_gate(goal, dod, repo, ask=None):
     return cand if cand and "\n" not in cand and len(cand) < 300 else None
 
 
-def ship_diff(workspace, repo, gate_cmd, goal, dod, emit=print, record=lambda e: None) -> dict:
+def ship_diff(workspace, repo, gate_cmd, goal, dod, emit=print, record=lambda e: None,
+              final_gate=None) -> dict:
     """Delivery edit-in-place: re-run gate -> commit TOÀN BỘ thay đổi worktree -> push -> MR.
     Không move file, không Deliver:, không cache (spec 2026-07-13 khoá #4)."""
     try:
@@ -250,6 +257,12 @@ def ship_diff(workspace, repo, gate_cmd, goal, dod, emit=print, record=lambda e:
         if not ok:
             emit(f"🚫 deliver abort — gate FAIL sau khi sửa: {detail}")
             return {"ok": False, "branch": None, "mr_url": None, "error": "regate"}
+        if final_gate:
+            ok, detail = final_gate()
+            record({"stage": "deliver_contracts", "ok": ok, "detail": detail[:200]})
+            if not ok:
+                emit("Delivery stopped because destination contracts failed")
+                return {"ok": False, "branch": None, "mr_url": None, "error": "contracts"}
         title = guard(goal.splitlines()[0][:72])
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "edit"
         return _git_deliver(workspace, f"feat/{slug}", ["-A"], title, guard(dod),

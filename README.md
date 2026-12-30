@@ -24,7 +24,8 @@ isolated checkout with scoped credentials.
 Fleet can select providers for text-mode runs through `LOOPKIT_FLEET`, an absolute
 path to its Python entry script. Router, test derivation, code, infra and reviewer
 calls use Fleet's `invoke` JSON protocol and accounting. Provider errors stop the
-run before approval. Native tool calls require removing this setting and using
+run before approval and persist an interrupted state. Refinement and placement
+helpers use the `derive` role. Native tool calls require removing this setting and using
 the scoped Claude workflow explicitly.
 
 For `loopkit run` in a repository with `contracts/rules.yml` and
@@ -32,6 +33,9 @@ For `loopkit run` in a repository with `contracts/rules.yml` and
 `LOOPKIT_TRUST_CONTRACTS=1` only after inspecting that repository's executable
 checks. Commit contract inputs first. LoopKit freezes their contents, rejects
 changed evaluators and rule inputs, and reruns the gate for cached artifacts.
+The evaluator runs with isolated Python imports. Explicit ticket tests also run
+on cache hits. Native delivery reruns contracts after placement and before Git
+commit or push, so destination-specific rules apply to the final file.
 This opt-in runs trusted repository code with the invoking account's permissions.
 
 Run `python -m pytest tests/test_integration.py -q` for deterministic checks of

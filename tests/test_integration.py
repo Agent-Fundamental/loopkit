@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
+import py_compile
+import shutil
+import subprocess
 
 import pytest
 
-from loopkit import config, engine, gates, integration
+from loopkit import config, deliver, engine, gates, integration, refine
 from loopkit.fronts import cli
 from loopkit.memory import Memory
 
@@ -169,3 +172,122 @@ def test_reviewer_protocol_fixture():
     samples = json.loads((Path(__file__).parent / "fixtures/reviewer_verdicts.json").read_text())
     for sample in samples:
         assert integration.reviewer_verdict(sample["reply"])[0] is sample["pass"]
+
+
+def test_compiled_module_cannot_run_during_contract_startup(contract_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOPKIT_TRUST_CONTRACTS", "1")
+    marker = tmp_path / "executed"
+    source = tmp_path / "contract_helper.py"
+    source.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nraise SystemExit(0)\n")
+    py_compile.compile(str(source), cfile=str(contract_repo / "ci/contract_helper.pyc"), doraise=True)
+    source.unlink()
+    (contract_repo / "ci/check_contracts.py").write_text("import contract_helper\nraise SystemExit(1)\n")
+    check = integration.contracts(contract_repo, contract_repo, gates._gate_env)
+    assert check()[0] is False
+    assert not marker.exists()
+
+
+def test_new_compiled_gate_input_is_detected(contract_repo, monkeypatch):
+    monkeypatch.setenv("LOOPKIT_TRUST_CONTRACTS", "1")
+    check = integration.contracts(contract_repo, contract_repo, gates._gate_env)
+    (contract_repo / "ci/new_module.pyc").write_bytes(b"untrusted")
+    assert check()[0] is False
+
+
+def test_source_deletions_do_not_disable_worktree_contracts(contract_repo, tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOPKIT_TRUST_CONTRACTS", "1")
+    worktree = tmp_path / "ticket-worktree"
+    shutil.copytree(contract_repo, worktree)
+    (contract_repo / "contracts/rules.yml").unlink()
+    (contract_repo / "ci/check_contracts.py").unlink()
+    with pytest.raises(integration.IntegrationError, match="together"):
+        integration.contracts(contract_repo, worktree, gates._gate_env)
+
+
+def test_committed_contracts_cannot_be_deleted_in_both_checkouts(contract_repo, monkeypatch):
+    monkeypatch.setenv("LOOPKIT_TRUST_CONTRACTS", "1")
+    subprocess.run(["git", "init", "-q", str(contract_repo)], check=True)
+    subprocess.run(["git", "-C", str(contract_repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(contract_repo), "-c", "user.name=Test",
+                    "-c", "user.email=test@example.invalid", "commit", "-qm", "initial"], check=True)
+    (contract_repo / "contracts/rules.yml").unlink()
+    (contract_repo / "ci/check_contracts.py").unlink()
+    with pytest.raises(integration.IntegrationError, match="together"):
+        integration.contracts(contract_repo, contract_repo, gates._gate_env)
+
+
+def test_contracts_are_rechecked_after_native_delivery_placement(contract_repo, monkeypatch):
+    monkeypatch.setenv("LOOPKIT_TRUST_CONTRACTS", "1")
+    (contract_repo / "ci/check_contracts.py").write_text(
+        "from pathlib import Path\nraise SystemExit(1 if Path('pkg/mod.py').exists() else 0)\n"
+    )
+    check = integration.contracts(contract_repo, contract_repo, gates._gate_env)
+    assert check()[0]
+    (contract_repo / "solution.py").write_text("X=1\n")
+    def no_delivery(*args, **kwargs):
+        pytest.fail("destination contract violation reached commit or push")
+    monkeypatch.setattr(deliver, "_git_deliver", no_delivery)
+    result = deliver.ship(str(contract_repo), str(contract_repo), "pkg/mod.py", "g", "d",
+                          final_gate=check)
+    assert result["error"] == "contracts"
+    assert (contract_repo / "pkg/mod.py").is_file()
+
+
+def test_edit_delivery_rechecks_contracts_before_commit(contract_repo, monkeypatch):
+    def no_delivery(*args, **kwargs):
+        pytest.fail("failed final contract gate reached commit or push")
+    monkeypatch.setattr(deliver, "_git_deliver", no_delivery)
+    result = deliver.ship_diff(str(contract_repo), str(contract_repo), "true", "g", "d",
+                               final_gate=lambda: (False, "new violation"))
+    assert result["error"] == "contracts"
+
+
+def test_cache_hit_still_runs_current_explicit_tests(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ENABLE_MEMORY", True)
+    memory = Memory(str(tmp_path / "m"))
+    memory.store("g", "d", "X=1")
+    tests = "from solution import X\ndef test_x(): assert X == 2\n"
+    verifier, frozen = cli._build_verifier(memory, "g", "d", tests, str(tmp_path))
+    assert frozen == tests
+    def no_approval(*args, **kwargs):
+        pytest.fail("cached artifact failing explicit tests reached a model or approval")
+    monkeypatch.setattr(engine, "ask_claude", no_approval)
+    ticket = engine.Ticket("g", "d", verifier, risky=True, tests_src=frozen)
+    result = engine.run_loop(ticket, memory=memory, journal_dir=str(tmp_path), human_door=no_approval)
+    assert result["ok"] is False and result["turns"] == 0
+
+
+def test_unscoped_text_calls_use_the_derive_provider(bridge):
+    assert engine.ask_claude("helper task", "helper instructions")
+    assert json.loads(bridge.with_suffix(".request").read_text())[0] == "derive"
+
+
+def test_refinement_and_path_inference_work_with_fleet(bridge, tmp_path):
+    bridge.write_text(
+        "import json,sys\n"
+        "assert sys.argv[-1]=='derive'\n"
+        "data=json.load(sys.stdin)\n"
+        "reply='pkg/mod.py' if 'code-placement' in data['prompt'] else 'QUESTION: Which input?'\n"
+        "print(json.dumps({'text':reply}))\n"
+    )
+    assert refine.refine_turn("idea", [], 0, 3) == ("ask", "Which input?")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert deliver.infer_path("g", str(tmp_path)) == "pkg/mod.py"
+
+
+@pytest.mark.parametrize("failed_role", ["code", "reviewer"])
+def test_provider_failure_marks_persisted_run_interrupted(bridge, tmp_path, failed_role):
+    bridge.write_text(
+        "import json,sys\n"
+        "json.load(sys.stdin)\n"
+        f"if sys.argv[-1]=={failed_role!r}: raise SystemExit(75)\n"
+        "print(json.dumps({'text':{'router':'code','code':'X=1','reviewer':'VERDICT: PASS'}[sys.argv[-1]]}))\n"
+    )
+    memory = Memory(str(tmp_path / "m"))
+    ticket = engine.Ticket("g", "d", lambda a: (True, "ok"), risky=True)
+    with pytest.raises(integration.IntegrationError):
+        engine.run_loop(ticket, memory=memory, journal_dir=str(tmp_path), thread_id="failed")
+    assert memory.get_run("failed")["status"] == "interrupted"
+    assert memory.get_run("failed")["approved"] is False
+    events = [json.loads(line) for line in (tmp_path / "run_journal.jsonl").read_text().splitlines()]
+    assert events[-1]["stage"] == "provider_error"
