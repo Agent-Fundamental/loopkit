@@ -50,7 +50,7 @@ loopkit/                       # repo root (giữ nguyên repo GitHub hiện t�
   `loopkit-slack = "loopkit.fronts.slack:main"`.
 - Ghi chú reserved (chưa implement — P3): `[project.entry-points."loopkit.plugins"]` cho
   gate/role bên thứ ba, pattern pytest.
-- Phân phối: `uv tool install git+https://github.com/luongnamkhanh/loopkit` (pipx tương
+- Phân phối: `uv tool install git+https://github.com/Agent-Fundamental/loopkit` (pipx tương
   đương); dev: `pip install -e ".[slack]"`.
 
 ### 3. CLI front (`fronts/cli.py`) — v1 ba lệnh

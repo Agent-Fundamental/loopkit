@@ -16,9 +16,14 @@ deterministic and journaled to disk.
 
 Requires Python ≥ 3.10 and the [`claude` CLI](https://claude.com/claude-code) on PATH (the brain).
 
+LoopKit calls the Claude CLI directly. No workflow plugin or design document is required.
+When another agent hands off a ticket, let LoopKit run the gate, review and retry cycle once.
+Keep the approval decision with a person. Run tool-enabled tickets only in a trusted,
+isolated checkout with scoped credentials.
+
 ```bash
-pip install "git+https://github.com/luongnamkhanh/loopkit"                      # core — zero deps
-pip install "loopkit[slack] @ git+https://github.com/luongnamkhanh/loopkit"     # + Slack front
+pip install "git+https://github.com/Agent-Fundamental/loopkit"                      # core, zero deps
+pip install "loopkit[slack] @ git+https://github.com/Agent-Fundamental/loopkit"     # + Slack front
 ```
 
 ## Quickstart (CLI)

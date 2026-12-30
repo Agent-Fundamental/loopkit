@@ -487,7 +487,7 @@ Expected: worktree mới trong repo pipeline, gate pass, reviewer PASS, door ter
 - [ ] **Step 4: `uv tool install` (nếu có uv; không thì pipx).**
 
 ```bash
-uv tool install "loopkit @ git+https://github.com/luongnamkhanh/loopkit" 2>/dev/null || pipx install "git+https://github.com/luongnamkhanh/loopkit"
+uv tool install "loopkit @ git+https://github.com/Agent-Fundamental/loopkit" 2>/dev/null || pipx install "git+https://github.com/Agent-Fundamental/loopkit"
 loopkit --version
 ```
 Expected: chạy từ binary cài global (độc lập repo source).

@@ -391,7 +391,7 @@ không phải người duyệt.
 
 ## Protocol
 
-1. Kiểm tra: `loopkit --version` (thiếu → `pip install "git+https://github.com/luongnamkhanh/loopkit"`).
+1. Kiểm tra: `loopkit --version` (thiếu → `pip install "git+https://github.com/Agent-Fundamental/loopkit"`).
 2. `cd` vào repo đích (cwd = repo; git repo → mỗi ticket một worktree `loop/<thread>`).
 3. `loopkit idea start "<ý tưởng thô của người dùng>"` → ghi lại `THREAD: <id>`.
 4. Lặp: đọc `QUESTION:` → trả lời theo Luật 1 → `loopkit idea answer <thread> "<trả lời>"`.

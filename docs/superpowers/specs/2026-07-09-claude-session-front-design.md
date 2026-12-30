@@ -53,7 +53,7 @@ Nội dung skill dạy mọi Claude session:
 - Ba luật cứng in đậm trong skill: tự-trả-lời-phải-khai-báo · draft-phải-qua-mắt-người ·
   approve-chỉ-sau-chữ-duyệt-tường-minh (four-eyes: Claude là relay, không phải approver).
 - Skill kiểm tra `loopkit --version` trước; thiếu → hướng dẫn cài
-  `pip install "git+https://github.com/luongnamkhanh/loopkit"`.
+  `pip install "git+https://github.com/Agent-Fundamental/loopkit"`.
 
 ## Verification
 
